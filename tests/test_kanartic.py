@@ -223,3 +223,12 @@ async def test_choosing_a_found_dongle(hass, dongle, monkeypatch):
     assert "21.5 °C" in str(result["data_schema"].schema["host"].container)
     result = await flow.async_configure(result["flow_id"], {"host": "127.0.0.1"})
     assert result["step_id"] == "name"
+
+
+async def test_raw_registers_are_attributes(hass, dongle, entry):
+    from custom_components.kanartic.sensor import SENSORS, KanarticSensor
+
+    entry.runtime_data.data["raw"] = {"41": "54 00 1A ", "C0": ""}
+    raw = next(d for d in SENSORS if d.key == "raw_current")
+    sensor = KanarticSensor(entry.runtime_data, raw)
+    assert sensor.extra_state_attributes == {"register_41": "54 00 1A", "register_c0": ""}

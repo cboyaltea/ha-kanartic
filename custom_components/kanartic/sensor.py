@@ -129,3 +129,11 @@ class KanarticSensor(KanarticEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.entity_description.value(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str] | None:
+        """The unit's undecoded registers, so that a new reading can be traced in them."""
+        if self.entity_description.key != "raw_current":
+            return None
+        registers = self.coordinator.data.get("raw") or {}
+        return {f"register_{name.lower()}": value.strip() for name, value in registers.items()}
