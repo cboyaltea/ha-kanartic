@@ -1,0 +1,92 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Choose a heat pump",
+        "description": "Kanartic dongles found on the network, with the room temperature.",
+        "data": {
+          "host": "IP address"
+        }
+      },
+      "manual": {
+        "title": "Dongle address",
+        "data": {
+          "host": "IP address"
+        }
+      },
+      "name": {
+        "title": "Name the heat pump",
+        "description": "{host}",
+        "data": {
+          "name": "Room name"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "No Kanartic dongle answers at this address."
+    },
+    "abort": {
+      "already_configured": "This heat pump is already added.",
+      "cannot_connect": "No Kanartic dongle answers at this address."
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "silent": "Silent",
+              "turbo": "Turbo"
+            }
+          },
+          "preset_mode": {
+            "state": {
+              "frost": "Frost protection"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Indoor temperature"
+      },
+      "outdoor_temperature": {
+        "name": "Outdoor temperature"
+      },
+      "indoor_coil_temperature": {
+        "name": "Indoor coil temperature"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Outdoor coil temperature"
+      },
+      "discharge_temperature": {
+        "name": "Discharge temperature"
+      },
+      "estimated_power": {
+        "name": "Estimated power"
+      },
+      "compressor_frequency": {
+        "name": "Compressor frequency"
+      },
+      "compressor_load": {
+        "name": "Compressor load"
+      },
+      "supply_voltage": {
+        "name": "Supply voltage"
+      }
+    },
+    "binary_sensor": {
+      "fault": {
+        "name": "Fault"
+      }
+    },
+    "button": {
+      "toggle_display": {
+        "name": "Toggle display"
+      }
+    }
+  }
+}

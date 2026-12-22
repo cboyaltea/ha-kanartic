@@ -1,0 +1,92 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Choisir une thermopompe",
+        "description": "Dongles Kanartic trouvés sur le réseau, avec la température de la pièce.",
+        "data": {
+          "host": "Adresse IP"
+        }
+      },
+      "manual": {
+        "title": "Adresse du dongle",
+        "data": {
+          "host": "Adresse IP"
+        }
+      },
+      "name": {
+        "title": "Nommer la thermopompe",
+        "description": "{host}",
+        "data": {
+          "name": "Nom de la pièce"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Aucun dongle Kanartic ne répond à cette adresse."
+    },
+    "abort": {
+      "already_configured": "Cette thermopompe est déjà ajoutée.",
+      "cannot_connect": "Aucun dongle Kanartic ne répond à cette adresse."
+    }
+  },
+  "entity": {
+    "climate": {
+      "thermostat": {
+        "state_attributes": {
+          "fan_mode": {
+            "state": {
+              "silent": "Silencieux",
+              "turbo": "Turbo"
+            }
+          },
+          "preset_mode": {
+            "state": {
+              "frost": "Hors gel"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Température intérieure"
+      },
+      "outdoor_temperature": {
+        "name": "Température extérieure"
+      },
+      "indoor_coil_temperature": {
+        "name": "Température serpentin intérieur"
+      },
+      "outdoor_coil_temperature": {
+        "name": "Température serpentin extérieur"
+      },
+      "discharge_temperature": {
+        "name": "Température de refoulement"
+      },
+      "estimated_power": {
+        "name": "Puissance estimée"
+      },
+      "compressor_frequency": {
+        "name": "Fréquence du compresseur"
+      },
+      "compressor_load": {
+        "name": "Charge du compresseur"
+      },
+      "supply_voltage": {
+        "name": "Tension d'alimentation"
+      }
+    },
+    "binary_sensor": {
+      "fault": {
+        "name": "Défaut"
+      }
+    },
+    "button": {
+      "toggle_display": {
+        "name": "Basculer l'afficheur"
+      }
+    }
+  }
+}
