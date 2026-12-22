@@ -17,17 +17,18 @@ class KanarticEntity(CoordinatorEntity[KanarticCoordinator]):
         base = entry.unique_id or entry.entry_id
         self._attr_unique_id = f"{base}-{key}"
         self._attr_translation_key = key
+        connections = set()
+        if base.startswith("c6-"):
+            mac = base[3:].lower()
+            address = ":".join(mac[i : i + 2] for i in range(0, 12, 2))
+            connections.add((CONNECTION_NETWORK_MAC, address))
         self._attr_device_info = DeviceInfo(
+            connections=connections,
             identifiers={("kanartic", base)},
             name=entry.title,
             manufacturer="Kanartic",
             configuration_url=f"http://{coordinator.client.host}/",
         )
-        if base.startswith("c6-"):
-            mac = base[3:].lower()
-            self._attr_device_info["connections"] = {
-                (CONNECTION_NETWORK_MAC, ":".join(mac[i : i + 2] for i in range(0, 12, 2)))
-            }
 
     @property
     def available(self) -> bool:

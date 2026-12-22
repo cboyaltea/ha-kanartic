@@ -71,9 +71,6 @@
       "compressor_frequency": {
         "name": "Fréquence du compresseur"
       },
-      "compressor_load": {
-        "name": "Charge du compresseur"
-      },
       "supply_voltage": {
         "name": "Tension d'alimentation"
       }

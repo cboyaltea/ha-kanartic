@@ -129,7 +129,7 @@ async def test_entities(hass, dongle, entry):
     assert state.attributes["current_temperature"] == 21.5
     assert state.attributes["temperature"] == 21
     rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(rows) == 12
+    assert len(rows) == 11
     values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows}
     assert values["outdoor_temperature"] == "-6.0"
     assert values["estimated_power"] == "700"
@@ -190,6 +190,16 @@ async def test_dhcp_follows_new_address(hass, dongle, entry):
     assert result["reason"] == "already_configured"
     assert entry.data["host"] == "127.0.0.2"
     await hass.async_block_till_done()
+
+
+async def test_power_unknown_until_calibrated(hass, dongle, entry):
+    power = "sensor.salon_estimated_power"
+    dongle.state.update(iroff=255, pw=30)
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(power).state == "unknown"
+    dongle.state["fr"] = 0
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(power).state == "30"
 
 
 async def test_scan_finds_only_dongles(hass, dongle):

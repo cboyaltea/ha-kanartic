@@ -11,4 +11,5 @@ Installation : ajouter ce dépôt au Marketplace (type Intégration), redémarre
 « Kanartic » dans Paramètres > Appareils et services. Les dongles sont cherchés
 automatiquement ; une adresse IP peut aussi être saisie.
 
-La puissance est une estimation du dongle, pas une mesure de compteur.
+La puissance est une estimation du dongle, pas une mesure de compteur. Elle reste
+inconnue après un redémarrage du dongle, tant que le compresseur ne s'est pas arrêté une fois.

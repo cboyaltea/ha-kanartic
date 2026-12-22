@@ -13,7 +13,6 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
-    PERCENTAGE,
     EntityCategory,
     UnitOfElectricPotential,
     UnitOfFrequency,
@@ -55,6 +54,16 @@ def _running(field: str) -> Callable[[dict[str, Any]], float | None]:
     return value
 
 
+def _power(data: dict[str, Any]) -> float | None:
+    """Unknown until the dongle has calibrated itself on a stopped compressor.
+
+    It keeps its starting offset of 255 until then, and would count the fan alone.
+    """
+    if data["power"] and data.get("fr") and data["iroff"] >= 255:
+        return None
+    return _running("pw")(data)
+
+
 SENSORS = (
     _temperature("indoor_temperature", "t1"),
     _temperature("outdoor_temperature", "t4"),
@@ -63,7 +72,7 @@ SENSORS = (
     _temperature("discharge_temperature", "tp", diagnostic=True),
     KanarticSensorDescription(
         key="estimated_power",
-        value=_running("pw"),
+        value=_power,
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
@@ -74,13 +83,6 @@ SENSORS = (
         device_class=SensorDeviceClass.FREQUENCY,
         native_unit_of_measurement=UnitOfFrequency.HERTZ,
         state_class=SensorStateClass.MEASUREMENT,
-    ),
-    KanarticSensorDescription(
-        key="compressor_load",
-        value=_running("load"),
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        entity_category=EntityCategory.DIAGNOSTIC,
     ),
     KanarticSensorDescription(
         key="supply_voltage",

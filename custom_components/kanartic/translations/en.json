@@ -71,9 +71,6 @@
       "compressor_frequency": {
         "name": "Compressor frequency"
       },
-      "compressor_load": {
-        "name": "Compressor load"
-      },
       "supply_voltage": {
         "name": "Supply voltage"
       }
