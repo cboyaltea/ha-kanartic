@@ -11,6 +11,6 @@ Installation : ajouter ce dépôt au Marketplace (type Intégration), redémarre
 « Kanartic » dans Paramètres > Appareils et services. Les dongles sont cherchés
 automatiquement ; une adresse IP peut aussi être saisie.
 
-La puissance est une estimation du dongle, pas une mesure de compteur. Elle reste
-inconnue tant que le dongle n'a pas de point de départ fiable, c'est-à-dire un courant relevé
-compresseur arrêté et inférieur au courant en marche.
+La puissance est calculée : tension × courant de l'unité extérieure × 0,95, plus 30 W de
+ventilateur. Le courant est donné par l'appareil en ampères entiers, donc à environ 115 W près.
+Ce n'est pas une mesure de compteur, et l'échelle n'a pas été vérifiée à la pince ampèremétrique.

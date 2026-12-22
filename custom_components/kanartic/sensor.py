@@ -13,7 +13,9 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
+    REVOLUTIONS_PER_MINUTE,
     EntityCategory,
+    UnitOfElectricCurrent,
     UnitOfElectricPotential,
     UnitOfFrequency,
     UnitOfPower,
@@ -24,6 +26,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import KanarticConfigEntry, KanarticCoordinator
 from .entity import KanarticEntity
+
+POWER_FACTOR = 0.95
+FAN_POWER = 30
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -54,26 +59,35 @@ def _running(field: str) -> Callable[[dict[str, Any]], float | None]:
     return value
 
 
-def _power(data: dict[str, Any]) -> float | None:
-    """Unknown while the compressor runs and the dongle has nothing to count from.
+def _current(data: dict[str, Any]) -> float | None:
+    """Current drawn by the outdoor unit, in whole amperes.
 
-    It subtracts the current seen with the compressor stopped: 255 until it has seen a
-    stop, and sometimes a value read too early. Its figure is then that of the fan alone.
+    Fourth byte of the unit's register 41, after the running and target frequencies.
+    It rests at 1 with the compressor stopped.
     """
-    if data["power"] and data.get("fr") and (data.get("ir") or 0) <= data["iroff"]:
+    if not data["power"] or data.get("fr") == 0:
+        return 0
+    register = ((data.get("raw") or {}).get("41") or "").split()
+    if data.get("fr") is None or len(register) < 4:
         return None
-    return _running("pw")(data)
+    return int(register[3], 16)
 
 
-def _raw(key: str, field: str) -> KanarticSensorDescription:
-    """An unscaled reading behind the power estimate, off unless someone needs it."""
-    return KanarticSensorDescription(
-        key=key,
-        value=lambda d: d.get(field),
-        state_class=SensorStateClass.MEASUREMENT,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        entity_registry_enabled_default=False,
-    )
+def _power(data: dict[str, Any]) -> float | None:
+    """Voltage times current; the dongle's own figure follows the indoor fan instead."""
+    current, voltage = _current(data), data.get("uo")
+    if not data["power"]:
+        return 0
+    if current == 0:
+        return FAN_POWER
+    if current is None or not voltage:
+        return None
+    return round(current * voltage * POWER_FACTOR + FAN_POWER)
+
+
+def _fan_speed(data: dict[str, Any]) -> float | None:
+    reading = _running("ir")(data)
+    return None if reading is None else reading * 8
 
 
 SENSORS = (
@@ -83,7 +97,7 @@ SENSORS = (
     _temperature("outdoor_coil_temperature", "t3", diagnostic=True),
     _temperature("discharge_temperature", "tp", diagnostic=True),
     KanarticSensorDescription(
-        key="estimated_power",
+        key="electric_power",
         value=_power,
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
@@ -104,8 +118,21 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
-    _raw("raw_current", "ir"),
-    _raw("raw_current_offset", "iroff"),
+    KanarticSensorDescription(
+        key="outdoor_unit_current",
+        value=_current,
+        device_class=SensorDeviceClass.CURRENT,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    KanarticSensorDescription(
+        key="indoor_fan_speed",
+        value=_fan_speed,
+        native_unit_of_measurement=REVOLUTIONS_PER_MINUTE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
 )
 
 
@@ -129,11 +156,3 @@ class KanarticSensor(KanarticEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.entity_description.value(self.coordinator.data)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, str] | None:
-        """The unit's undecoded registers, so that a new reading can be traced in them."""
-        if self.entity_description.key != "raw_current":
-            return None
-        registers = self.coordinator.data.get("raw") or {}
-        return {f"register_{name.lower()}": value.strip() for name, value in registers.items()}

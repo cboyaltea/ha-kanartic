@@ -65,20 +65,20 @@
       "discharge_temperature": {
         "name": "Discharge temperature"
       },
-      "estimated_power": {
-        "name": "Estimated power"
-      },
       "compressor_frequency": {
         "name": "Compressor frequency"
       },
       "supply_voltage": {
         "name": "Supply voltage"
       },
-      "raw_current": {
-        "name": "Raw current"
+      "electric_power": {
+        "name": "Electric power"
       },
-      "raw_current_offset": {
-        "name": "Raw current when stopped"
+      "outdoor_unit_current": {
+        "name": "Outdoor unit current"
+      },
+      "indoor_fan_speed": {
+        "name": "Indoor fan speed"
       }
     },
     "binary_sensor": {

@@ -65,20 +65,20 @@
       "discharge_temperature": {
         "name": "Température de refoulement"
       },
-      "estimated_power": {
-        "name": "Puissance estimée"
-      },
       "compressor_frequency": {
         "name": "Fréquence du compresseur"
       },
       "supply_voltage": {
         "name": "Tension d'alimentation"
       },
-      "raw_current": {
-        "name": "Courant brut"
+      "electric_power": {
+        "name": "Puissance électrique"
       },
-      "raw_current_offset": {
-        "name": "Courant brut à l'arrêt"
+      "outdoor_unit_current": {
+        "name": "Courant de l'unité extérieure"
+      },
+      "indoor_fan_speed": {
+        "name": "Vitesse du ventilateur intérieur"
       }
     },
     "binary_sensor": {

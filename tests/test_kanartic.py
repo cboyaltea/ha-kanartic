@@ -21,7 +21,7 @@ class Dongle:
             "fr": 40, "uo": 238, "tp": 60, "ir": 30, "pr": 90, "t2": 42.0, "t3": -4.0,
             "t1": 21.5, "t4": -6.0, "eev": 50, "power": 1, "mode": "HEAT", "cons": 21.0,
             "fan": "AUTO", "swing": "OFF", "preset": "NONE", "err": 0, "errf": 0, "pw": 700,
-            "load": 60, "iroff": 10, "up": 1, "heap": 1, "frag": 1, "raw": {},
+            "load": 60, "iroff": 10, "up": 1, "heap": 1, "frag": 1, "raw": {"41": "28 28 00 04 EE 03 4D "},
         }
         self.commands = []
         self.drop = 0
@@ -130,9 +130,11 @@ async def test_entities(hass, dongle, entry):
     assert state.attributes["temperature"] == 21
     rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     assert len(rows) == 13
-    values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows if not r.disabled_by}
+    values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows }
     assert values["outdoor_temperature"] == "-6.0"
-    assert values["estimated_power"] == "700"
+    assert values["electric_power"] == "934"
+    assert values["outdoor_unit_current"] == "4"
+    assert values["indoor_fan_speed"] == "240"
     assert values["fault"] == "off"
 
 
@@ -192,17 +194,16 @@ async def test_dhcp_follows_new_address(hass, dongle, entry):
     await hass.async_block_till_done()
 
 
-async def test_power_unknown_until_calibrated(hass, dongle, entry):
-    power = "sensor.salon_estimated_power"
-    dongle.state.update(iroff=255, pw=30)
-    await entry.runtime_data.async_refresh()
-    assert hass.states.get(power).state == "unknown"
-    dongle.state["fr"] = 0
-    await entry.runtime_data.async_refresh()
-    assert hass.states.get(power).state == "30"
-    dongle.state.update(fr=75, iroff=30)
-    await entry.runtime_data.async_refresh()
-    assert hass.states.get(power).state == "unknown"
+async def test_power_follows_the_outdoor_current(hass, dongle, entry):
+    power = "sensor.salon_electric_power"
+    for change, expected in (
+        ({"fr": 0, "raw": {"41": "00 00 01 01 E8 "}}, "30"),
+        ({"fr": 40, "raw": {}}, "unknown"),
+        ({"power": 0, "fr": None, "uo": None}, "0"),
+    ):
+        dongle.state.update(change)
+        await entry.runtime_data.async_refresh()
+        assert hass.states.get(power).state == expected
 
 
 async def test_scan_finds_only_dongles(hass, dongle):
@@ -223,12 +224,3 @@ async def test_choosing_a_found_dongle(hass, dongle, monkeypatch):
     assert "21.5 °C" in str(result["data_schema"].schema["host"].container)
     result = await flow.async_configure(result["flow_id"], {"host": "127.0.0.1"})
     assert result["step_id"] == "name"
-
-
-async def test_raw_registers_are_attributes(hass, dongle, entry):
-    from custom_components.kanartic.sensor import SENSORS, KanarticSensor
-
-    entry.runtime_data.data["raw"] = {"41": "54 00 1A ", "C0": ""}
-    raw = next(d for d in SENSORS if d.key == "raw_current")
-    sensor = KanarticSensor(entry.runtime_data, raw)
-    assert sensor.extra_state_attributes == {"register_41": "54 00 1A", "register_c0": ""}
