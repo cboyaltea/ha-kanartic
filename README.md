@@ -12,4 +12,5 @@ Installation : ajouter ce dépôt au Marketplace (type Intégration), redémarre
 automatiquement ; une adresse IP peut aussi être saisie.
 
 La puissance est une estimation du dongle, pas une mesure de compteur. Elle reste
-inconnue après un redémarrage du dongle, tant que le compresseur ne s'est pas arrêté une fois.
+inconnue tant que le dongle n'a pas de point de départ fiable, c'est-à-dire un courant relevé
+compresseur arrêté et inférieur au courant en marche.

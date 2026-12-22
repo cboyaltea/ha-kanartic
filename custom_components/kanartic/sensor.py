@@ -55,13 +55,25 @@ def _running(field: str) -> Callable[[dict[str, Any]], float | None]:
 
 
 def _power(data: dict[str, Any]) -> float | None:
-    """Unknown until the dongle has calibrated itself on a stopped compressor.
+    """Unknown while the compressor runs and the dongle has nothing to count from.
 
-    It keeps its starting offset of 255 until then, and would count the fan alone.
+    It subtracts the current seen with the compressor stopped: 255 until it has seen a
+    stop, and sometimes a value read too early. Its figure is then that of the fan alone.
     """
-    if data["power"] and data.get("fr") and data["iroff"] >= 255:
+    if data["power"] and data.get("fr") and (data.get("ir") or 0) <= data["iroff"]:
         return None
     return _running("pw")(data)
+
+
+def _raw(key: str, field: str) -> KanarticSensorDescription:
+    """An unscaled reading behind the power estimate, off unless someone needs it."""
+    return KanarticSensorDescription(
+        key=key,
+        value=lambda d: d.get(field),
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    )
 
 
 SENSORS = (
@@ -92,6 +104,8 @@ SENSORS = (
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
+    _raw("raw_current", "ir"),
+    _raw("raw_current_offset", "iroff"),
 )
 
 

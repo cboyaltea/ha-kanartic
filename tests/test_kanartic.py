@@ -129,8 +129,8 @@ async def test_entities(hass, dongle, entry):
     assert state.attributes["current_temperature"] == 21.5
     assert state.attributes["temperature"] == 21
     rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(rows) == 11
-    values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows}
+    assert len(rows) == 13
+    values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows if not r.disabled_by}
     assert values["outdoor_temperature"] == "-6.0"
     assert values["estimated_power"] == "700"
     assert values["fault"] == "off"
@@ -200,6 +200,9 @@ async def test_power_unknown_until_calibrated(hass, dongle, entry):
     dongle.state["fr"] = 0
     await entry.runtime_data.async_refresh()
     assert hass.states.get(power).state == "30"
+    dongle.state.update(fr=75, iroff=30)
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(power).state == "unknown"
 
 
 async def test_scan_finds_only_dongles(hass, dongle):

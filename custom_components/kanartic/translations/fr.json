@@ -73,6 +73,12 @@
       },
       "supply_voltage": {
         "name": "Tension d'alimentation"
+      },
+      "raw_current": {
+        "name": "Courant brut"
+      },
+      "raw_current_offset": {
+        "name": "Courant brut à l'arrêt"
       }
     },
     "binary_sensor": {
