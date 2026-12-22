@@ -177,7 +177,7 @@ async def test_entities(hass, dongle, entry):
     assert state.attributes["current_temperature"] == 21.5
     assert state.attributes["temperature"] == 21
     rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(rows) == 24
+    assert len(rows) == 25
     values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows }
     assert values["outdoor_temperature"] == "-6.0"
     assert values["electric_power"] == "934"
@@ -358,3 +358,106 @@ async def test_choosing_a_found_dongle(hass, dongle, monkeypatch):
     assert "21.5 °C" in str(result["data_schema"].schema["host"].container)
     result = await flow.async_configure(result["flow_id"], {"host": "127.0.0.1"})
     assert result["step_id"] == "name"
+
+
+def room(hass, value, name="sensor.piece", **attributes):
+    hass.states.async_set(name, value, {
+        "device_class": "temperature", "unit_of_measurement": "°C",
+        "friendly_name": "Sonde de la pièce", **attributes})
+
+
+async def test_follow_a_chosen_sensor(hass, dongle, entry, monkeypatch):
+    follow, sensor = "switch.salon_follow_me", "select.salon_follow_me_sensor"
+    unit = entry.runtime_data
+
+    def sent():
+        return [f[1][5] for f in dongle.frames if f[1][0] == 0x41]
+
+    async def switch(on):
+        await act(hass, "switch", "turn_on" if on else "turn_off", follow)
+
+    with pytest.raises(HomeAssistantError, match="sonde"):
+        await switch(True)
+    room(hass, "20.4")
+    room(hass, "68", "sensor.fahrenheit", unit_of_measurement="°F", friendly_name="Bureau")
+    room(hass, "unavailable", "sensor.morte", friendly_name="Morte")
+    hass.states.async_set("climate.mur", "heat", {"current_temperature": 19, "friendly_name": "Mur"})
+    await unit.async_refresh()
+    assert hass.states.get(sensor).attributes["options"] == ["Bureau", "Mur", "Sonde de la pièce"]
+
+    await act(hass, "select", "select_option", sensor, option="Sonde de la pièce")
+    assert hass.states.get(sensor).state == "Sonde de la pièce"
+    assert not sent()
+    await switch(True)
+    await unit.async_refresh()
+    assert sent() == [91]
+    state = hass.states.get(follow)
+    assert (state.state, state.attributes["regulating"]) == ("on", True)
+    assert state.attributes["room_sensor"] == "sensor.piece"
+
+    await unit.async_keep_following()  # nothing new
+    assert sent() == [91]
+    room(hass, "21.0")
+    await unit.async_keep_following()
+    assert sent() == [91, 92]
+    monkeypatch.setattr(coordinator, "ROOM_TEMPERATURE_EVERY", 0)
+    await unit.async_keep_following()  # same reading, but time to repeat it
+    assert sent() == [91, 92, 92]
+    monkeypatch.setattr(coordinator, "ROOM_TEMPERATURE_EVERY", 300)
+    await act(hass, "select", "select_option", sensor, option="Bureau")
+    assert sent()[-1] == 90
+
+    dongle.state["power"] = 0
+    await unit.async_refresh()
+    room(hass, "77", "sensor.fahrenheit", unit_of_measurement="°F", friendly_name="Bureau")
+    await unit.async_keep_following()
+    assert sent()[-1] == 90
+    dongle.state["power"] = 1
+    await unit.async_refresh()
+    await unit.async_keep_following()
+    assert sent()[-1] == 100
+
+    count = len(sent())
+    await switch(False)
+    await unit.async_refresh()
+    room(hass, "60", "sensor.fahrenheit", unit_of_measurement="°F", friendly_name="Bureau")
+    await unit.async_keep_following()
+    assert (hass.states.get(follow).state, len(sent())) == ("off", count)
+    assert hass.states.get(sensor).state == "Bureau"
+
+
+async def test_a_lost_sensor_gives_the_unit_its_own_back(hass, dongle, entry, monkeypatch):
+    follow, unit = "switch.salon_follow_me", entry.runtime_data
+    room(hass, "20")
+    await unit.async_choose_room_sensor("sensor.piece")
+    monkeypatch.setattr(coordinator, "ROOM_TEMPERATURE_VALID", 0.05)
+    await act(hass, "switch", "turn_on", follow)
+    room(hass, "unavailable")
+    await asyncio.sleep(0.3)
+    await unit.async_keep_following()
+    await unit.async_refresh()
+    state = hass.states.get(follow)
+    assert (state.state, state.attributes["regulating"]) == ("on", False)
+    assert "Sonde de la pièce" in hass.states.get("select.salon_follow_me_sensor").attributes["options"]
+    monkeypatch.setattr(coordinator, "ROOM_TEMPERATURE_VALID", 900)
+    room(hass, "120")  # absurd
+    await unit.async_keep_following()
+    assert not entry.data.get("follow_me")
+    room(hass, "20")
+    await unit.async_keep_following()
+    assert entry.data["follow_me"]
+    await hass.config_entries.async_reload(entry.entry_id)  # as after a restart
+    await hass.async_block_till_done()
+    dongle.frames.clear()
+    await entry.runtime_data.async_keep_following()
+    assert [f[1][5] for f in dongle.frames if f[1][0] == 0x41] == [90]
+    await act(hass, "switch", "turn_off", follow)
+
+
+async def test_a_silent_dongle_does_not_leave_follow_me_on(hass, dongle, entry, monkeypatch):
+    unit = entry.runtime_data
+    await unit.async_follow_me(20)
+    dongle.silent = True
+    with pytest.raises(HomeAssistantError):
+        await unit.async_follow_me(None)
+    assert unit._stop_follow_me and entry.data["follow_me"]

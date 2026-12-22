@@ -7,7 +7,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import protocol
+from . import protocol, room_sensors
 from .coordinator import KanarticConfigEntry, KanarticCoordinator
 from .entity import KanarticEntity
 
@@ -36,7 +36,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     has = coordinator.capabilities
-    found = [
+    found: list[SelectEntity] = [
         KanarticSelect(coordinator, number, key, options)
         for number, (key, options) in SELECTS.items()
         if any(has.get(number, b""))
@@ -44,6 +44,7 @@ async def async_setup_entry(
     if any(limit := has.get(protocol.POWER_LIMIT, b"")):
         options = TWO_LIMITS if limit[0] == 1 else FIVE_LIMITS
         found.append(KanarticSelect(coordinator, protocol.POWER_LIMIT, "power_limit", options))
+    found.append(KanarticRoomSensor(coordinator, "room_sensor"))
     async_add_entities(found)
 
 
@@ -88,3 +89,27 @@ class KanarticSelect(KanarticEntity, SelectEntity):
             )
         await self.coordinator.async_read_property(self._number)
         self.async_write_ha_state()
+
+
+class KanarticRoomSensor(KanarticEntity, SelectEntity):
+    """The temperature Follow Me uses: any sensor or thermostat of the home."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def _choices(self) -> dict[str, str]:
+        coordinator = self.coordinator
+        return room_sensors.choices(
+            self.hass, coordinator.config_entry.entry_id, coordinator.room_sensor
+        )
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._choices())
+
+    @property
+    def current_option(self) -> str | None:
+        chosen = self.coordinator.room_sensor
+        return next((name for name, entity in self._choices().items() if entity == chosen), None)
+
+    async def async_select_option(self, option: str) -> None:
+        await self.coordinator.async_choose_room_sensor(self._choices()[option])

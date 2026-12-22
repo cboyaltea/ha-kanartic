@@ -7,7 +7,6 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import protocol
@@ -76,22 +75,33 @@ class KanarticSwitch(KanarticEntity, SwitchEntity):
 
 
 class KanarticFollowMe(KanarticEntity, SwitchEntity):
-    """Shows whether the unit regulates on a temperature measured elsewhere.
+    """Whether the unit is to regulate on a temperature measured elsewhere.
 
-    The set_room_temperature action turns it on, since a temperature is needed.
+    It stays on while the unit is off or the chosen sensor silent; "regulating" tells
+    whether the unit is really on that temperature now.
     """
 
     _attr_entity_category = EntityCategory.CONFIG
 
     @property
     def is_on(self) -> bool | None:
+        return self.coordinator.room_sensor_on or self._regulating
+
+    @property
+    def _regulating(self) -> bool | None:
         status = self.coordinator.status()
         return bool(status[8] & protocol.FOLLOW_ME_BIT) if len(status) > 8 else None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "room_sensor": self.coordinator.room_sensor,
+            "regulating": self._regulating,
+            "sent_temperature": self.coordinator.sent_temperature,
+        }
+
     async def async_turn_on(self, **kwargs: Any) -> None:
-        raise HomeAssistantError(
-            "Utilisez l'action « Donner la température de la pièce » pour activer Follow Me"
-        )
+        await self.coordinator.async_use_room_sensor()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_follow_me(None)

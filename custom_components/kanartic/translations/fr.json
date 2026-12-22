@@ -171,6 +171,9 @@
           "20": "20 %",
           "1": "1 %"
         }
+      },
+      "room_sensor": {
+        "name": "Sonde Follow Me"
       }
     },
     "switch": {
