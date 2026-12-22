@@ -19,6 +19,12 @@ SELECTS = {
     protocol.BREEZE_DIRECTION: ("breeze_direction", {"off": 0, "up": 2, "down": 3}),
     protocol.CASCADE: ("cascade", {"off": 0, "up": 1, "down": 2}),
 }
+# The swing modes that move each louver
+AXES = {
+    protocol.SWING_VERTICAL: {"OFF": "vert", "HORIZ": "both", "VERT": "off", "BOTH": "horiz"},
+    protocol.SWING_HORIZONTAL: {"OFF": "horiz", "VERT": "both", "HORIZ": "off", "BOTH": "vert"},
+}
+SWING_WORDS = {"OFF": "off", "VERT": "vert", "HORIZ": "horiz", "BOTH": "both"}
 TWO_LIMITS = {"off": 100, "75": 75, "50": 50}
 FIVE_LIMITS = {"off": 100, "80": 80, "60": 60, "40": 40, "20": 20, "1": 1}
 
@@ -65,7 +71,20 @@ class KanarticSelect(KanarticEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         value = self._values[option]
+        if not value and self._number in AXES:
+            await self._release()
+            return
         raw = bytes([value])
         if self._number == protocol.CASCADE:
             raw = bytes([bool(value), value])
         await self.coordinator.async_write_property(self._number, raw)
+
+    async def _release(self) -> None:
+        """The unit refuses position 0, but a change of swing lets go of the louver."""
+        before = self.coordinator.data["swing"]
+        for word in (AXES[self._number][before], SWING_WORDS[before]):
+            await self.coordinator.async_command(
+                f"swing {word}", lambda d, word=word: SWING_WORDS.get(d["swing"]) == word
+            )
+        await self.coordinator.async_read_property(self._number)
+        self.async_write_ha_state()

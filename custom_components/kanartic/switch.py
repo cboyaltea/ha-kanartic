@@ -35,12 +35,11 @@ async def async_setup_entry(
     numbers = [number for number in SWITCHES if any(has.get(number, b""))]
     if any(has.get(protocol.BREEZE_CONTROL, b"")):  # one setting then covers both
         numbers = [n for n in numbers if n not in (protocol.BREEZELESS, protocol.BREEZE_AWAY)]
-    async_add_entities(
-        [
-            *(KanarticSwitch(coordinator, number) for number in numbers),
-            KanarticFollowMe(coordinator, "follow_me"),
-        ]
-    )
+    switches: list[SwitchEntity] = [KanarticSwitch(coordinator, number) for number in numbers]
+    switches.append(KanarticFollowMe(coordinator, "follow_me"))
+    if any(has.get(protocol.ION, b"")):
+        switches.append(KanarticIon(coordinator, "ion"))
+    async_add_entities(switches)
 
 
 class KanarticSwitch(KanarticEntity, SwitchEntity):
@@ -87,7 +86,7 @@ class KanarticFollowMe(KanarticEntity, SwitchEntity):
     @property
     def is_on(self) -> bool | None:
         status = self.coordinator.status()
-        return bool(status[8] & 0x80) if len(status) > 8 else None
+        return bool(status[8] & protocol.FOLLOW_ME_BIT) if len(status) > 8 else None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         raise HomeAssistantError(
@@ -96,3 +95,18 @@ class KanarticFollowMe(KanarticEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.coordinator.async_follow_me(None)
+
+
+class KanarticIon(KanarticEntity, SwitchEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.coordinator.status()
+        return bool(status[9] & protocol.ION_BIT) if len(status) > 9 else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self.coordinator.async_ion(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_ion(False)

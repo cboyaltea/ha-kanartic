@@ -25,6 +25,10 @@ JET_COOL = 0x0067
 OUTDOOR_SILENT = 0x00CD
 IECO = 0x00E3
 SOUND = 0x022C
+ION = 0x021E  # a capability only: it is switched in the unit's state
+
+FOLLOW_ME_BIT = 0x80  # of byte 8 of the state
+ION_BIT = 0x20  # of byte 9 of the state
 
 
 def _crc(data: bytes) -> int:
@@ -117,16 +121,20 @@ def room_temperature(celsius: float) -> bytes:
     )
 
 
-def follow_me(status: bytes, enabled: bool) -> bytes:
-    """The unit's own state (its C0 body) sent back with only "Follow Me" changed."""
+def state(status: bytes, *, follow_me: bool | None = None, ion: bool | None = None) -> bytes:
+    """The unit's own state (its C0 body) sent back with only these two changed."""
+    if follow_me is None:
+        follow_me = bool(status[8] & FOLLOW_ME_BIT)
+    if ion is None:
+        ion = bool(status[9] & ION_BIT)
     target = status[13] & 0x1F or (status[2] & 0x0F) + 4
     body = bytearray(24)
     body[0] = 0x40
     body[1] = 0x02 | status[1] & 0x01
     body[2:7] = status[2:7]
     body[7] = 0x30 | status[7] & 0x0F
-    body[8] = status[8] & 0x20 | (0x80 if enabled else 0)
-    body[9] = (0x80 if status[9] & 0x10 else 0) | status[9] & 0x28
+    body[8] = status[8] & 0x20 | (FOLLOW_ME_BIT if follow_me else 0)
+    body[9] = (0x80 if status[9] & 0x10 else 0) | status[9] & 0x08 | (ION_BIT if ion else 0)
     body[10] = status[10] & 0x07
     body[18] = target
     if len(status) > 21:

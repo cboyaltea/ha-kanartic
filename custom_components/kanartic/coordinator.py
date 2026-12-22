@@ -118,6 +118,26 @@ class KanarticCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """The unit's last C0 body, as the dongle shows it."""
         return bytes.fromhex((self.data.get("raw") or {}).get("c0") or "")
 
+    async def _fresh_status(self) -> bytes:
+        self.data = await self.client.data()
+        status = self.status()
+        if len(status) < 14:
+            raise HomeAssistantError(f"{self.name} n'a pas encore donné son état")
+        return status
+
+    async def async_ion(self, on: bool) -> None:
+        try:
+            async with self._command_lock:
+                await self._ask(protocol.state(await self._fresh_status(), ion=on), (0xC0,))
+                for _ in range(CONFIRM_POLLS):
+                    await asyncio.sleep(CONFIRM_DELAY)
+                    if bool((await self._fresh_status())[9] & protocol.ION_BIT) == on:
+                        self.async_set_updated_data(self.data)
+                        return
+        except KanarticError as err:
+            raise HomeAssistantError(f"{self.name} n'a pas répondu : {err}") from err
+        raise HomeAssistantError(f"{self.name} n'a pas confirmé l'ioniseur")
+
     async def async_follow_me(self, temperature: float | None) -> None:
         """Regulate on this temperature, or on the unit's own sensor again with None.
 
@@ -128,14 +148,10 @@ class KanarticCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._stop_follow_me = None
         try:
             async with self._command_lock:
-                self.data = await self.client.data()
-                status = self.status()
-                if len(status) < 14:
-                    raise HomeAssistantError(f"{self.name} n'a pas encore donné son état")
-                if bool(status[8] & 0x80) != (temperature is not None):
-                    await self._ask(
-                        protocol.follow_me(status, temperature is not None), (0xC0,)
-                    )
+                status = await self._fresh_status()
+                on = temperature is not None
+                if bool(status[8] & protocol.FOLLOW_ME_BIT) != on:
+                    await self._ask(protocol.state(status, follow_me=on), (0xC0,))
                 if temperature is not None:
                     await self._ask(protocol.room_temperature(temperature), (0xC0,))
         except KanarticError as err:

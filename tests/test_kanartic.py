@@ -58,6 +58,7 @@ class Dongle:
             s["raw"]["c0"] = " ".join(c0)
         elif word == "swing":
             s["swing"] = value.upper()
+            self.props[0x09] = b"\0"
         elif word == "preset":
             s["preset"] = {"boost": "TURBO", "gel": "GEL"}.get(value, value.upper())
         return web.Response(text="OK")
@@ -83,7 +84,7 @@ class Dongle:
         if body[0] == 0xB5:
             if body[3:]:
                 return bytes.fromhex("B5 01 E3 00 02 03 03 00 00")
-            return bytes.fromhex("B5 04 09 00 01 01 48 00 01 01 43 00 01 01 67 00 01 00 01 00")
+            return bytes.fromhex("B5 05 09 00 01 01 48 00 01 01 43 00 01 01 67 00 01 00 1E 02 01 01 01 00")
         if body[0] == 0xB1:
             asked = [body[i : i + 2] for i in range(2, 2 + 2 * body[1], 2)]
             values = [(n, self.props.get(int.from_bytes(n, "little"))) for n in asked]
@@ -102,7 +103,7 @@ class Dongle:
             return bytes([0xB0, body[1]]) + answer
         if body[0] == 0x40:
             status = bytearray.fromhex(self.state["raw"]["c0"])
-            status[8] = body[8]
+            status[8], status[9] = body[8], body[9] & 0x20
             self.state["raw"]["c0"] = status.hex(" ").upper()
         return bytes.fromhex(self.state["raw"]["c0"])
 
@@ -176,7 +177,7 @@ async def test_entities(hass, dongle, entry):
     assert state.attributes["current_temperature"] == 21.5
     assert state.attributes["temperature"] == 21
     rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(rows) == 23
+    assert len(rows) == 24
     values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows }
     assert values["outdoor_temperature"] == "-6.0"
     assert values["electric_power"] == "934"
@@ -210,6 +211,11 @@ async def test_settings(hass, dongle, entry):
     louver = "select.salon_vertical_louver"
     assert await act(hass, "select", "select_option", louver, option="3") == "3"
     assert dongle.props[0x09] == b"\x32"
+    assert await act(hass, "select", "select_option", louver, option="off") == "off"
+    assert dongle.commands == ["swing vert", "swing off"]
+    ion = "switch.salon_ionizer"
+    assert await act(hass, "switch", "turn_on", ion) == "on"
+    assert await act(hass, "switch", "turn_off", ion) == "off"
     limit = "select.salon_power_limit"
     assert hass.states.get(limit).attributes["options"] == ["off", "75", "50"]
     assert await act(hass, "select", "select_option", limit, option="50") == "50"

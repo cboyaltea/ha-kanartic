@@ -194,6 +194,9 @@
       },
       "follow_me": {
         "name": "Follow Me"
+      },
+      "ion": {
+        "name": "Ionizer"
       }
     }
   },
