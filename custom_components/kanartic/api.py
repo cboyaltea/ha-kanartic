@@ -9,9 +9,12 @@ from typing import Any
 
 import aiohttp
 
+from . import protocol
+
 TIMEOUT = aiohttp.ClientTimeout(total=8)
 SCAN_CONNECT_TIMEOUT = 1.5
 SCAN_PARALLEL = 100
+_RECEIVED = re.compile(rb"RX \d+ oct:([ 0-9A-F]*)\r?\n")
 _ID = re.compile(rb"id=(c6-[0-9A-Fa-f]{12})")
 
 
@@ -47,6 +50,26 @@ class KanarticClient:
 
     async def command(self, command: str) -> None:
         await self._get("/cmd", {"c": command})
+
+    async def exchange(self, frame: bytes) -> list[bytes]:
+        """Send one raw frame through the telnet console; return the bodies of the answers."""
+        writer = None
+        received = b""
+        try:
+            async with asyncio.timeout(8):
+                reader, writer = await asyncio.open_connection(self.host, 23)
+                writer.write(b"rawtx " + frame.hex().encode() + b"\n")
+                await writer.drain()
+                while chunk := await reader.read(512):
+                    received += chunk
+                    if match := _RECEIVED.search(received):
+                        return protocol.bodies(bytes.fromhex(match[1].decode()))
+        except (OSError, TimeoutError) as err:
+            raise KanarticError(f"{self.host}: {err!r}") from err
+        finally:
+            if writer is not None:
+                writer.close()
+        raise KanarticError(f"{self.host}: console closed")
 
     async def chip_id(self) -> str | None:
         """Ask the telnet console for the dongle's id (None on older firmware)."""

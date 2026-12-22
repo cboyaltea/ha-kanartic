@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 import pytest
 
-from custom_components.kanartic import api, coordinator
+from custom_components.kanartic import api, coordinator, protocol
 
 CHIP = "c6-AABBCCDDEEFF"
 CLIMATE = "climate.salon"
@@ -23,8 +23,15 @@ class Dongle:
             "fan": "AUTO", "swing": "OFF", "preset": "NONE", "err": 0, "errf": 0, "pw": 700,
             "load": 60, "iroff": 10, "up": 1, "heap": 1, "frag": 1, "raw": {"41": "28 28 00 04 EE 03 4D "},
         }
+        self.state["raw"] |= {
+            "42": "1C 1E 02 01 00 ", "45": "00 00 00 00 76 0E 00 ", "47": "00 00 00 00 00 00 00 00 ",
+            "c0": "C0 01 87 66 7F 7F 00 33 00 00 00 62 31 0B 00 51 00 00 00 00 00 00 00 2C",
+        }
         self.commands = []
         self.drop = 0
+        self.frames = []
+        self.silent = False
+        self.props = {0x09: b"\x01", 0x43: b"\x01", 0x48: b"\x64", 0xE3: b"\x03\x00"}
 
     async def data(self, request):
         return web.json_response(self.state)
@@ -45,6 +52,10 @@ class Dongle:
             s["cons"] = float(value)
         elif word == "fan":
             s["fan"] = value.upper()
+        elif word == "fanp":
+            c0 = s["raw"]["c0"].split()
+            c0[3] = f"{int(value):02X}"
+            s["raw"]["c0"] = " ".join(c0)
         elif word == "swing":
             s["swing"] = value.upper()
         elif word == "preset":
@@ -53,11 +64,47 @@ class Dongle:
 
     async def telnet(self, reader, writer):
         writer.write(b"\r\n=== Kanartic ===\r\n")
-        if await reader.readline() == b"id\n":
+        word, _, value = (await reader.readline()).decode().strip().partition(" ")
+        if word == "id":
             writer.write(f"id={CHIP}\r\n".encode())
+        if word == "rawtx":
+            sent = bytes.fromhex(value)
+            [body] = protocol.bodies(sent)
+            self.frames.append((sent[9], body))
+            answer = b"" if self.silent else self.unit(body)
+            received = protocol.frame(3, answer) if answer else b""
+            writer.write(f">> rawtx {len(sent)} oct exacts envoyes\r\n".encode())
+            writer.write(f"RX {len(received)} oct: {received.hex(' ').upper()} \r\n".encode())
         await writer.drain()
         await reader.read()
         writer.close()
+
+    def unit(self, body):
+        if body[0] == 0xB5:
+            if body[3:]:
+                return bytes.fromhex("B5 01 E3 00 02 03 03 00 00")
+            return bytes.fromhex("B5 04 09 00 01 01 48 00 01 01 43 00 01 01 67 00 01 00 01 00")
+        if body[0] == 0xB1:
+            asked = [body[i : i + 2] for i in range(2, 2 + 2 * body[1], 2)]
+            values = [(n, self.props.get(int.from_bytes(n, "little"))) for n in asked]
+            return bytes([0xB1, len(asked)]) + b"".join(
+                n + (bytes([0x10, 0]) if v is None else bytes([0, len(v)]) + v) for n, v in values
+            )
+        if body[0] == 0xB0:
+            answer, at = b"", 2
+            for _ in range(body[1]):
+                size, number = body[at + 2], int.from_bytes(body[at : at + 2], "little")
+                known = number in self.props
+                if known:
+                    self.props[number] = body[at + 3 : at + 3 + size]
+                answer += body[at : at + 2] + bytes([0 if known or number == 0x1A else 0x10, 0])
+                at += 3 + size
+            return bytes([0xB0, body[1]]) + answer
+        if body[0] == 0x40:
+            status = bytearray.fromhex(self.state["raw"]["c0"])
+            status[8] = body[8]
+            self.state["raw"]["c0"] = status.hex(" ").upper()
+        return bytes.fromhex(self.state["raw"]["c0"])
 
 
 @pytest.fixture
@@ -129,13 +176,94 @@ async def test_entities(hass, dongle, entry):
     assert state.attributes["current_temperature"] == 21.5
     assert state.attributes["temperature"] == 21
     rows = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert len(rows) == 13
+    assert len(rows) == 23
     values = {r.translation_key: hass.states.get(r.entity_id).state for r in rows }
     assert values["outdoor_temperature"] == "-6.0"
     assert values["electric_power"] == "934"
     assert values["outdoor_unit_current"] == "4"
     assert values["indoor_fan_speed"] == "240"
     assert values["fault"] == "off"
+    assert values["outdoor_fan_speed"] == "944"
+    assert values["filter_alert"] == "off"
+    assert "jet_cool" not in values and "ieco" in values
+
+
+async def test_unit_own_measurement(hass, dongle, entry):
+    dongle.state["raw"]["47"] = "00 00 00 00 00 00 5C 02 "
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get("sensor.salon_electric_power").state == "634"
+
+
+def test_frames():
+    clean = "AA 11 AC BD 00 00 00 00 03 02 B0 01 39 00 01 01 8B 0A"
+    assert protocol.write_properties({0x39: b"\x01"}) == bytes.fromhex(clean)
+    received = bytes.fromhex("00 AA FF" + clean + "AA 11 AC")
+    assert protocol.bodies(received) == [bytes.fromhex("B0 01 39 00 01 01")]
+
+
+async def act(hass, domain, service, entity, **data):
+    await hass.services.async_call(domain, service, {"entity_id": entity, **data}, blocking=True)
+    return hass.states.get(entity).state
+
+
+async def test_settings(hass, dongle, entry):
+    louver = "select.salon_vertical_louver"
+    assert await act(hass, "select", "select_option", louver, option="3") == "3"
+    assert dongle.props[0x09] == b"\x32"
+    limit = "select.salon_power_limit"
+    assert hass.states.get(limit).attributes["options"] == ["off", "75", "50"]
+    assert await act(hass, "select", "select_option", limit, option="50") == "50"
+    await act(hass, "switch", "turn_on", "switch.salon_ieco")
+    assert dongle.props[0xE3] == bytes([0, 3, 1]) + bytes(10)
+    assert await act(hass, "number", "set_value", "number.salon_fan", value=35) == "35"
+
+
+async def test_a_silent_unit_keeps_its_thermostat(hass, dongle, monkeypatch):
+    async def nothing(*_):
+        return []
+
+    monkeypatch.setattr("custom_components.kanartic.config_flow.scan", nothing)
+    dongle.silent = True
+    await add(hass)
+    assert hass.states.get(CLIMATE).state == "heat"
+    assert hass.states.get("select.salon_vertical_louver") is None
+
+
+async def test_property_action(hass, dongle, entry):
+    async def prop(**data):
+        return await hass.services.async_call(
+            "kanartic", "property", {"config_entry_id": entry.entry_id, **data},
+            blocking=True, return_response=True)
+
+    assert await prop(number="0009") == {"answered": True, "refused": False, "value": "01"}
+    assert (await prop(number="0009", value="4B"))["value"] == "4b"
+    assert (await prop(number="0018"))["refused"]
+    with pytest.raises(HomeAssistantError, match="refuse"):
+        await prop(number="0018", value="01")
+
+
+async def test_follow_me(hass, dongle, entry, monkeypatch):
+    async def give():
+        await hass.services.async_call("kanartic", "set_room_temperature",
+            {"config_entry_id": entry.entry_id, "temperature": 24}, blocking=True)
+        await entry.runtime_data.async_refresh()
+
+    follow = "switch.salon_follow_me"
+    assert hass.states.get(follow).state == "off"
+    await give()
+    state, (kind, body) = [f for f in dongle.frames if f[1][0] in (0x40, 0x41)]
+    assert state[0] == 2
+    assert (kind, body[0], body[4], body[5]) == (3, 0x41, 1, 98)
+    state = state[1]
+    assert (state[1] & 1, state[2], state[3], state[8], state[18]) == (1, 0x87, 0x66, 0x80, 0x0B)
+    assert hass.states.get(follow).state == "on"
+    assert entry.data["follow_me"]
+    monkeypatch.setattr(coordinator, "ROOM_TEMPERATURE_VALID", 0.05)
+    await give()
+    await asyncio.sleep(0.3)
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(follow).state == "off"
+    assert "follow_me" not in entry.data
 
 
 async def test_commands(hass, dongle, entry):

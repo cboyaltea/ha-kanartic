@@ -79,16 +79,155 @@
       },
       "indoor_fan_speed": {
         "name": "Vitesse du ventilateur intérieur"
+      },
+      "outdoor_fan_speed": {
+        "name": "Vitesse du ventilateur extérieur"
       }
     },
     "binary_sensor": {
       "fault": {
         "name": "Défaut"
+      },
+      "defrost": {
+        "name": "Dégivrage"
+      },
+      "condensate_pump": {
+        "name": "Pompe à condensat"
+      },
+      "filter_alert": {
+        "name": "Filtre à nettoyer"
       }
     },
     "button": {
       "toggle_display": {
         "name": "Basculer l'afficheur"
+      },
+      "self_clean": {
+        "name": "Nettoyer l'échangeur intérieur"
+      }
+    },
+    "number": {
+      "fan_percent": {
+        "name": "Ventilation"
+      }
+    },
+    "select": {
+      "vertical_louver": {
+        "name": "Volet haut-bas",
+        "state": {
+          "off": "Arrêt",
+          "1": "Position 1",
+          "2": "Position 2",
+          "3": "Position 3",
+          "4": "Position 4",
+          "5": "Position 5"
+        }
+      },
+      "horizontal_louver": {
+        "name": "Volet gauche-droite",
+        "state": {
+          "off": "Arrêt",
+          "1": "Position 1",
+          "2": "Position 2",
+          "3": "Position 3",
+          "4": "Position 4",
+          "5": "Position 5"
+        }
+      },
+      "breeze": {
+        "name": "Souffle",
+        "state": {
+          "off": "Arrêt",
+          "away": "Indirect",
+          "mild": "Doux",
+          "breezeless": "Sans courant d'air"
+        }
+      },
+      "breeze_direction": {
+        "name": "Direction du souffle indirect",
+        "state": {
+          "off": "Arrêt",
+          "up": "Vers le haut",
+          "down": "Vers le bas"
+        }
+      },
+      "cascade": {
+        "name": "Souffle enveloppant",
+        "state": {
+          "off": "Arrêt",
+          "up": "Vers le haut",
+          "down": "Vers le bas"
+        }
+      },
+      "power_limit": {
+        "name": "Limite de puissance",
+        "state": {
+          "off": "Aucune",
+          "80": "80 %",
+          "75": "75 %",
+          "60": "60 %",
+          "50": "50 %",
+          "40": "40 %",
+          "20": "20 %",
+          "1": "1 %"
+        }
+      }
+    },
+    "switch": {
+      "breezeless": {
+        "name": "Sans courant d'air"
+      },
+      "breeze_away": {
+        "name": "Souffle indirect"
+      },
+      "jet_cool": {
+        "name": "Refroidissement rapide"
+      },
+      "outdoor_silent": {
+        "name": "Silence extérieur"
+      },
+      "ieco": {
+        "name": "iECO"
+      },
+      "sound": {
+        "name": "Sons"
+      },
+      "follow_me": {
+        "name": "Follow Me"
+      }
+    }
+  },
+  "services": {
+    "set_room_temperature": {
+      "name": "Donner la température de la pièce",
+      "description": "La thermopompe se règle sur cette température (Follow Me). À répéter au moins toutes les 15 minutes, sinon elle reprend sa propre sonde.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Thermopompe",
+          "description": "Appareil Kanartic à régler."
+        },
+        "temperature": {
+          "name": "Température",
+          "description": "Température mesurée dans la pièce."
+        }
+      }
+    },
+    "property": {
+      "name": "Lire ou essayer un réglage",
+      "description": "Lit un réglage par son numéro, ou l'écrit si une valeur est donnée. Pour les essais.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Thermopompe",
+          "description": "Appareil Kanartic à régler."
+        },
+        "number": {
+          "name": "Numéro",
+          "description": "Quatre chiffres hexadécimaux."
+        },
+        "value": {
+          "name": "Valeur",
+          "description": "Octets hexadécimaux à écrire."
+        }
       }
     }
   }

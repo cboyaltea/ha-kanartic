@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import KanarticConfigEntry
 from .entity import KanarticEntity
+from .protocol import SELF_CLEAN
 
 
 async def async_setup_entry(
@@ -16,7 +17,11 @@ async def async_setup_entry(
     entry: KanarticConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([KanarticDisplayButton(entry.runtime_data, "toggle_display")])
+    coordinator = entry.runtime_data
+    buttons: list[ButtonEntity] = [KanarticDisplayButton(coordinator, "toggle_display")]
+    if any(coordinator.capabilities.get(SELF_CLEAN, b"")):
+        buttons.append(KanarticCleanButton(coordinator, "self_clean"))
+    async_add_entities(buttons)
 
 
 class KanarticDisplayButton(KanarticEntity, ButtonEntity):
@@ -24,3 +29,12 @@ class KanarticDisplayButton(KanarticEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_command("led")
+
+
+class KanarticCleanButton(KanarticEntity, ButtonEntity):
+    """Start cleaning the indoor coil; the unit stops heating or cooling meanwhile."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_command("clean on")

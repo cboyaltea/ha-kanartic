@@ -11,6 +11,14 @@ Installation : ajouter ce dépôt au Marketplace (type Intégration), redémarre
 « Kanartic » dans Paramètres > Appareils et services. Les dongles sont cherchés
 automatiquement ; une adresse IP peut aussi être saisie.
 
-La puissance est calculée : tension × courant de l'unité extérieure × 0,95, plus 30 W de
+Les réglages propres à chaque modèle (volets par position, souffle, limite de puissance, iECO,
+silence extérieur, nettoyage de l'échangeur, etc.) n'apparaissent que si la thermopompe déclare
+les connaître. Ils passent par la commande `rawtx` du dongle, d'après les travaux de msmart-ng.
+
+L'action « Donner la température de la pièce » fait régler la thermopompe sur une autre sonde
+(Follow Me). Il faut la répéter au moins toutes les 15 minutes, sinon la thermopompe reprend sa
+propre sonde. L'action « Lire ou essayer un réglage » sert aux essais.
+
+La puissance vient de la mesure de l'unité extérieure quand elle en a une. Sinon elle est calculée : tension × courant de l'unité extérieure × 0,95, plus 30 W de
 ventilateur. Le courant est donné par l'appareil en ampères entiers, donc à environ 115 W près.
 Ce n'est pas une mesure de compteur, et l'échelle n'a pas été vérifiée à la pince ampèremétrique.

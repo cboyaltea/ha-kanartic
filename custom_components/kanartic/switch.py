@@ -1,0 +1,98 @@
+"""On/off settings, for the units that say they have them, and Follow Me."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from . import protocol
+from .coordinator import KanarticConfigEntry, KanarticCoordinator
+from .entity import KanarticEntity
+
+# number -> (name, value for on, value for off)
+SWITCHES = {
+    protocol.BREEZELESS: ("breezeless", 1, 0),
+    protocol.BREEZE_AWAY: ("breeze_away", 2, 1),
+    protocol.JET_COOL: ("jet_cool", 1, 0),
+    protocol.OUTDOOR_SILENT: ("outdoor_silent", 3, 0),
+    protocol.IECO: ("ieco", 1, 0),
+    protocol.SOUND: ("sound", 1, 0),
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: KanarticConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    coordinator = entry.runtime_data
+    has = coordinator.capabilities
+    numbers = [number for number in SWITCHES if any(has.get(number, b""))]
+    if any(has.get(protocol.BREEZE_CONTROL, b"")):  # one setting then covers both
+        numbers = [n for n in numbers if n not in (protocol.BREEZELESS, protocol.BREEZE_AWAY)]
+    async_add_entities(
+        [
+            *(KanarticSwitch(coordinator, number) for number in numbers),
+            KanarticFollowMe(coordinator, "follow_me"),
+        ]
+    )
+
+
+class KanarticSwitch(KanarticEntity, SwitchEntity):
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: KanarticCoordinator, number: int) -> None:
+        key, self._on, self._off = SWITCHES[number]
+        super().__init__(coordinator, key)
+        self._number = number
+        coordinator.watched.add(number)
+
+    @property
+    def is_on(self) -> bool | None:
+        value = self.coordinator.properties.get(self._number)
+        if not value:
+            return None
+        if self._number == protocol.IECO:
+            return len(value) > 1 and bool(value[1])
+        return value[0] == self._on
+
+    async def _async_write(self, on: bool) -> None:
+        raw = bytes([self._on if on else self._off])
+        if self._number == protocol.IECO:
+            end = (self.coordinator.capabilities[self._number] + b"\0")[1]
+            kind = 8 if end == 8 else 3 if end in (1, 2, 3) else 1
+            raw = bytes([0, kind, on]) + bytes(10)
+        await self.coordinator.async_write_property(self._number, raw)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_write(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_write(False)
+
+
+class KanarticFollowMe(KanarticEntity, SwitchEntity):
+    """Shows whether the unit regulates on a temperature measured elsewhere.
+
+    The set_room_temperature action turns it on, since a temperature is needed.
+    """
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.coordinator.status()
+        return bool(status[8] & 0x80) if len(status) > 8 else None
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        raise HomeAssistantError(
+            "Utilisez l'action « Donner la température de la pièce » pour activer Follow Me"
+        )
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.coordinator.async_follow_me(None)

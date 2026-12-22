@@ -79,16 +79,155 @@
       },
       "indoor_fan_speed": {
         "name": "Indoor fan speed"
+      },
+      "outdoor_fan_speed": {
+        "name": "Outdoor fan speed"
       }
     },
     "binary_sensor": {
       "fault": {
         "name": "Fault"
+      },
+      "defrost": {
+        "name": "Defrost"
+      },
+      "condensate_pump": {
+        "name": "Condensate pump"
+      },
+      "filter_alert": {
+        "name": "Filter alert"
       }
     },
     "button": {
       "toggle_display": {
         "name": "Toggle display"
+      },
+      "self_clean": {
+        "name": "Clean the indoor coil"
+      }
+    },
+    "number": {
+      "fan_percent": {
+        "name": "Fan"
+      }
+    },
+    "select": {
+      "vertical_louver": {
+        "name": "Vertical louver",
+        "state": {
+          "off": "Off",
+          "1": "Position 1",
+          "2": "Position 2",
+          "3": "Position 3",
+          "4": "Position 4",
+          "5": "Position 5"
+        }
+      },
+      "horizontal_louver": {
+        "name": "Horizontal louver",
+        "state": {
+          "off": "Off",
+          "1": "Position 1",
+          "2": "Position 2",
+          "3": "Position 3",
+          "4": "Position 4",
+          "5": "Position 5"
+        }
+      },
+      "breeze": {
+        "name": "Breeze",
+        "state": {
+          "off": "Off",
+          "away": "Away",
+          "mild": "Mild",
+          "breezeless": "Breezeless"
+        }
+      },
+      "breeze_direction": {
+        "name": "Breeze away direction",
+        "state": {
+          "off": "Off",
+          "up": "Up",
+          "down": "Down"
+        }
+      },
+      "cascade": {
+        "name": "Cascade",
+        "state": {
+          "off": "Off",
+          "up": "Up",
+          "down": "Down"
+        }
+      },
+      "power_limit": {
+        "name": "Power limit",
+        "state": {
+          "off": "None",
+          "80": "80 %",
+          "75": "75 %",
+          "60": "60 %",
+          "50": "50 %",
+          "40": "40 %",
+          "20": "20 %",
+          "1": "1 %"
+        }
+      }
+    },
+    "switch": {
+      "breezeless": {
+        "name": "Breezeless"
+      },
+      "breeze_away": {
+        "name": "Breeze away"
+      },
+      "jet_cool": {
+        "name": "Jet cool"
+      },
+      "outdoor_silent": {
+        "name": "Outdoor silent"
+      },
+      "ieco": {
+        "name": "iECO"
+      },
+      "sound": {
+        "name": "Sounds"
+      },
+      "follow_me": {
+        "name": "Follow Me"
+      }
+    }
+  },
+  "services": {
+    "set_room_temperature": {
+      "name": "Give the room temperature",
+      "description": "The unit regulates on this temperature (Follow Me). Repeat at least every 15 minutes, otherwise it uses its own sensor again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Heat pump",
+          "description": "Kanartic device to set."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Temperature measured in the room."
+        }
+      }
+    },
+    "property": {
+      "name": "Read or try a setting",
+      "description": "Reads a setting by its number, or writes it if a value is given. For testing.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Heat pump",
+          "description": "Kanartic device to set."
+        },
+        "number": {
+          "name": "Number",
+          "description": "Four hexadecimal digits."
+        },
+        "value": {
+          "name": "Value",
+          "description": "Hexadecimal bytes to write."
+        }
       }
     }
   }
